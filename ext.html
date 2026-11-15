@@ -525,7 +525,7 @@ function calcGroupNightQuote(gn,nh,i){
   if(gn.date){const d=new Date(gn.date);d.setDate(d.getDate()+i);nightDate=d.toISOString().slice(0,10);}
   return getHotelRoomRate(hotel,nightDate,'r2')*(nh.r2||0)+getHotelRoomRate(hotel,nightDate,'r3')*(nh.r3||0)+getHotelRoomRate(hotel,nightDate,'r4')*(nh.r4||0)+getHotelRoomRate(hotel,nightDate,'r5')*(nh.r5||0)+getHotelRoomRate(hotel,nightDate,'r6')*(nh.r6||0);
 }
-const APP_VERSION='2026-11-12c';
+const APP_VERSION='2026-11-15a';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
@@ -679,28 +679,39 @@ function extClaimHtml(owed,paidOut,priorRemits,driverName){
       <div><label style="font-size:11px">請款金額 *</label><input id="ext-claim-amt" type="number" value="${owed}" style="height:36px;font-size:14px"></div>
     </div>
     <div style="margin-top:6px"><label style="font-size:11px">備註（選填）</label><input id="ext-claim-note" maxlength="100" style="height:36px;font-size:14px;width:100%"></div>
-    <button class="btn btn-primary" style="width:100%;margin-top:8px;font-size:14px;padding:8px;background:#E8590C;border-color:#E8590C" onclick="submitExtClaim('${(driverName||'').replace(/'/g,"\\'")}')"><i class="ti ti-send"></i> 送出請款</button>`:'';
+    <div id="ext-claim-msg" style="font-size:13px;margin-top:8px"></div>
+    <button id="ext-claim-btn" class="btn btn-primary" style="width:100%;margin-top:8px;font-size:14px;padding:8px;background:#E8590C;border-color:#E8590C" onclick="submitExtClaim('${(driverName||'').replace(/'/g,"\\'")}')"><i class="ti ti-send"></i> 送出請款</button>`:'';
   return `<div style="margin:14px 0;padding:10px 12px;border:2px solid ${owed>0?'#E8590C':'var(--green)'};background:${owed>0?'#FFF1E6':'var(--green-l)'};border-radius:10px">
     ${head}${status}${form}
     ${priorRemits.length?`<div style="font-size:12px;font-weight:600;margin:10px 0 4px">已通知的回帳</div>${extPriorListHtml(priorRemits,true)}`:''}
   </div>`;
 }
+function extClaimMsg(html,color){const el=document.getElementById('ext-claim-msg');if(el)el.innerHTML=html?`<div style="padding:8px 10px;border-radius:8px;background:#fff;border:2px solid ${color};color:${color};font-weight:600">${html}</div>`:'';if(el&&html)el.scrollIntoView({behavior:'smooth',block:'center'});}
+let _claimArmed=0;
 async function submitExtClaim(driverName){
-  const v=window._extSnap;if(!v){alert('預覽畫面不能送出，司機開連結時才能送');return;}
+  const v=window._extSnap,btn=document.getElementById('ext-claim-btn');
+  if(!v){extClaimMsg('預覽畫面不能送出，司機開連結時才能送','var(--red-d)');return;}
   const g=id=>(document.getElementById(id)?.value||'').trim();
   const bankCode=g('ext-claim-bank'),bankName=g('ext-claim-bankname'),acctNo=g('ext-claim-acct'),holder=g('ext-claim-holder'),note=g('ext-claim-note');
   const amount=parseInt(g('ext-claim-amt'))||0;
-  if(!/^\d{3}$/.test(bankCode)){alert('請填銀行代碼（3位數字）');return;}
-  if(!/^\d{6,20}$/.test(acctNo)){alert('請填帳號（6～20位數字）');return;}
-  if(!holder){alert('請填戶名');return;}
-  if(amount<=0){alert('請填請款金額');return;}
-  if(!confirm('確定要向公司請款 $'+amount.toLocaleString()+' 嗎？\n'+bankCode+' '+bankName+'\n帳號 '+acctNo+'\n戶名 '+holder))return;
+  const bad=!/^\d{3}$/.test(bankCode)?'請填銀行代碼（3位數字，例：822）':!/^\d{6,20}$/.test(acctNo)?'請填帳號（6～20位數字）':!holder?'請填戶名':amount<=0?'請填請款金額':'';
+  if(bad){_claimArmed=0;if(btn)btn.innerHTML='<i class="ti ti-send"></i> 送出請款';extClaimMsg('⚠️ '+bad,'var(--red-d)');return;}
+  // 第一次按：顯示要送出的內容，請司機再按一次確認
+  if(Date.now()-_claimArmed>20000){
+    _claimArmed=Date.now();
+    extClaimMsg('請確認：請款 <strong>$'+amount.toLocaleString()+'</strong><br>'+escH(bankCode)+' '+escH(bankName)+'｜帳號 '+escH(acctNo)+'｜戶名 '+escH(holder)+'<br>沒問題請<strong>再按一次下面的按鈕</strong>送出','#C2410C');
+    if(btn)btn.innerHTML='<i class="ti ti-check"></i> 確認送出 $'+amount.toLocaleString();
+    return;
+  }
+  _claimArmed=0;
+  if(btn){btn.disabled=true;btn.innerHTML='送出中…';}
   const data={type:'claim',amount,date:localDateStr(),note,driverName:driverName||'',linkType:v.linkType,linkId:v.linkId,bankCode,bankName,acctNo,holder,createdAt:new Date().toISOString(),imported:false};
   try{await db.collection('extViews').doc(window._extToken).collection('reports').doc().set(data);}
-  catch(e){console.error('[claim]',e);alert('送出失敗，請檢查網路連線後再試一次');return;}
+  catch(e){console.error('[claim]',e);if(btn){btn.disabled=false;btn.innerHTML='<i class="ti ti-send"></i> 送出請款';}
+    extClaimMsg('❌ 送出失敗，請截圖給公司：'+escH(e.code||e.message||String(e)),'var(--red-d)');return;}
   (window._extClaims=window._extClaims||[]).push(data);
-  alert('已送出請款，公司付款後這裡會顯示「已付款」，謝謝！');
   if(window._extDisp)renderExternalSummary(window._extDisp);
+  extClaimMsg('✅ 已送出請款 $'+amount.toLocaleString()+'，公司付款後這裡會顯示「已付款」，謝謝！','var(--green-d)');
 }
 async function submitExtRemit(driverId,driverName,amount,last5){
   await submitExtReport({type:'remit',amount,note:'外派司機通知已回帳'+(last5?'｜帳號後5碼 '+last5:''),driverName:driverName||''});
