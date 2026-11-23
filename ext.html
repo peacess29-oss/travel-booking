@@ -525,7 +525,7 @@ function calcGroupNightQuote(gn,nh,i){
   if(gn.date){const d=new Date(gn.date);d.setDate(d.getDate()+i);nightDate=d.toISOString().slice(0,10);}
   return getHotelRoomRate(hotel,nightDate,'r2')*(nh.r2||0)+getHotelRoomRate(hotel,nightDate,'r3')*(nh.r3||0)+getHotelRoomRate(hotel,nightDate,'r4')*(nh.r4||0)+getHotelRoomRate(hotel,nightDate,'r5')*(nh.r5||0)+getHotelRoomRate(hotel,nightDate,'r6')*(nh.r6||0);
 }
-const APP_VERSION='2026-11-15a';
+const APP_VERSION='2026-11-23a';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
@@ -545,7 +545,8 @@ function enterExternalMode(token){
       const have=new Set(driverRecs.map(r=>r.id));
       window._extSessAcks=[];
       window._extClaims=[];
-      rs.docs.forEach(x=>{const xd=x.data();if(xd.type==='sessAck'){window._extSessAcks.push(xd);return;}if(xd.type==='claim'){window._extClaims.push(xd);return;}if(!have.has('ext_'+x.id))driverRecs.push(extReportToRec(x.id,xd));});
+      const _del=new Set(v.delReps||[]);
+      rs.docs.forEach(x=>{const xd=x.data();if(_del.has(x.id)||xd.deleted)return;if(xd.type==='sessAck'){window._extSessAcks.push(xd);return;}if(xd.type==='claim'){window._extClaims.push(xd);return;}if(!have.has('ext_'+x.id))driverRecs.push(extReportToRec(x.id,xd));});
     }catch(e){console.warn('[ext reports]',e);}
     renderExternalSummary({id:v.dispId,...v.disp});
     // 版本標記：用來確認司機手機載入的是不是最新版（舊版會被瀏覽器快取）
