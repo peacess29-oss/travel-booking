@@ -525,7 +525,7 @@ function calcGroupNightQuote(gn,nh,i){
   if(gn.date){const d=new Date(gn.date);d.setDate(d.getDate()+i);nightDate=d.toISOString().slice(0,10);}
   return getHotelRoomRate(hotel,nightDate,'r2')*(nh.r2||0)+getHotelRoomRate(hotel,nightDate,'r3')*(nh.r3||0)+getHotelRoomRate(hotel,nightDate,'r4')*(nh.r4||0)+getHotelRoomRate(hotel,nightDate,'r5')*(nh.r5||0)+getHotelRoomRate(hotel,nightDate,'r6')*(nh.r6||0);
 }
-const APP_VERSION='2026-11-23a';
+const APP_VERSION='2026-11-28d';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
@@ -646,6 +646,8 @@ async function reportGroupIncome(bookingId,name,balance,driverId,driverName){
 async function reportPrivIncome(privId,driverId,driverName){
   const amt=parseInt(document.getElementById('ext-inc-amt')?.value)||0;
   if(!amt){alert('請輸入金額');return;}
+  const _row=document.getElementById('ext-inc-row'),_prior=parseInt(_row?.dataset.prior)||0,_bal=parseInt(_row?.dataset.bal)||0;
+  if(_bal>0&&_prior+amt>_bal&&!confirm(`這團尾款 $${_bal.toLocaleString()} 已經通知過 $${_prior.toLocaleString()}，再加 $${amt.toLocaleString()} 會超過尾款。\n\n⚠️ 公司匯給您的錢，不用在這裡按。\n這裡只登記「向客人收到的錢」。\n\n確定還有向客人收到 $${amt.toLocaleString()} 嗎？`))return;
   if(!confirm(`確定已收到客人尾款 $${amt.toLocaleString()} 嗎？\n按確定後公司會收到通知`))return;
   try{await submitExtIncome(driverId,driverName,amt,'外派司機通知已客收');}
   catch(e){alert('通知失敗，請檢查網路後再試');return;}
@@ -790,6 +792,21 @@ function extRemitSectionHtml(remitLinkType,remitLinkId,shouldRemit,driverId,driv
     <div style="font-size:11px;color:var(--text2);margin-bottom:14px">通知日期由系統自動記錄；送出前會再跳出確認視窗</div>
   `;
 }
+function extCollectBannerHtml(amt,n,start,kind){
+  if(!(amt>0)||!start||localDateStr()<start)return '';
+  return `<div onclick="extGoCollect('${kind}')" style="cursor:pointer;margin-bottom:14px;padding:12px 14px;border:3px solid var(--red);background:var(--red-l);border-radius:12px;color:var(--text)">
+    <div style="font-size:17px;font-weight:800;color:var(--red-d);margin-bottom:4px">💰 要向客人收尾款 $${amt.toLocaleString()}${n?'（'+n+' 組）':''}</div>
+    <div style="font-size:13px;line-height:1.6">收到後<strong>一定要按「已收到尾款」</strong>，公司才知道您收了。沒按的話，公司無法跟您結算車資。</div>
+    <div style="margin-top:8px"><span class="btn btn-primary" style="display:inline-block;font-weight:700;padding:6px 16px">👉 點這裡去按「已收到尾款」</span></div>
+  </div>`;
+}
+function extGoCollect(kind){
+  const el=document.getElementById(kind==='priv'?'ext-inc-row':'ext-cust-tbl');if(!el)return;
+  if(kind==='priv'&&el.style.display==='none'){el.style.display='flex';const m=document.getElementById('ext-inc-more');if(m)m.style.display='none';}
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+  el.style.transition='box-shadow .3s';el.style.boxShadow='0 0 0 4px var(--red)';setTimeout(()=>{el.style.boxShadow='';},2000);
+  if(kind==='priv')setTimeout(()=>document.getElementById('ext-inc-amt')?.focus(),400);
+}
 function renderExternalSummary(d){
   window._extDisp=d;
   const el=document.getElementById('ext-content');
@@ -837,6 +854,7 @@ function renderExternalSummary(d){
     const priorTotal=priorReports.reduce((s,r)=>s+(r.amount||0),0);
     const settled=extIsSettled('priv',p.id,shouldRemit,waive,_splitP?d.end:(p.end||p.start||d.end));
     el.innerHTML=`
+      ${settled?'':extCollectBannerHtml(balance-priorTotal,0,(_splitP?d.start:p.start)||d.start,'priv')}
       ${settled?'':extSessBoxHtml(d)}
       ${settled?`<div style="font-size:12px;color:var(--text2)">行程</div><div style="font-size:18px;font-weight:700;margin-bottom:4px">${p.name||'-'}</div><div style="font-size:13px;color:var(--text2);margin-bottom:14px">${p.start||''}${p.end&&p.end!==p.start?'～'+p.end:''}</div>${EXT_SETTLED_BANNER}`:tripInfoHtml}
       ${privExItems.length?`<div style="margin-bottom:10px;padding:8px 10px;background:var(--amber-l);border:1px solid var(--amber);border-radius:8px"><div style="font-size:12px;font-weight:600;color:#5C3A00;margin-bottom:4px">附加費用（請現場代付）</div>${privExItems.map(x=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;gap:8px;color:#5C3A00"><span>${escH(x.name)}　<span style="font-size:11px;color:#8A6A3A">(${x.detail})</span></span><span style="font-weight:600">$${(x.amount||0).toLocaleString()}</span></div>`).join('')}</div>`:''}
@@ -854,7 +872,8 @@ function renderExternalSummary(d){
       ${splitNote}
       ${balance<=0&&!priorReports.length?EXT_NO_BALANCE_NOTE:`<div style="margin:14px 0 6px;padding:8px 10px;border:2px solid ${priorTotal>=balance?'var(--green)':'var(--red)'};background:${priorTotal>=balance?'var(--green-l)':'var(--red-l)'};border-radius:8px;font-size:13px;color:var(--text)">${priorTotal>=balance?'<strong style="color:var(--green-d)">✅ 尾款已通知公司，謝謝！</strong>':'<strong style="color:var(--red-d)">💰 收到客人尾款後</strong>，請填金額並按「已收到尾款」，公司才知道已經收了。'}</div>
       ${extPriorListHtml(priorReports,false)}
-      <div style="display:${settled||balance<=0?'none':'flex'};gap:6px;margin-bottom:14px">
+      ${!(settled||balance<=0)&&priorTotal>=balance?`<div id="ext-inc-more" style="font-size:12px;margin:-2px 0 14px;text-align:right"><a href="javascript:void(0)" style="color:var(--text2)" onclick="document.getElementById('ext-inc-row').style.display='flex';this.parentNode.style.display='none'">還有另外收到客人的錢？點這裡</a></div>`:''}
+      <div id="ext-inc-row" data-prior="${priorTotal}" data-bal="${balance}" style="display:${settled||balance<=0||priorTotal>=balance?'none':'flex'};gap:6px;margin-bottom:14px">
         <input type="number" id="ext-inc-amt" value="${Math.max(balance-priorTotal,0)}" style="flex:1;height:34px;font-size:13px" placeholder="收到的金額">
         <button class="btn btn-primary btn-sm" onclick="reportPrivIncome('${p.id}','${d.driverId}','${(d.driverName||'').replace(/'/g,"\\'")}')" style="font-weight:700;white-space:nowrap">已收到尾款</button>
       </div>`}
@@ -894,7 +913,9 @@ function renderExternalSummary(d){
         ${extraItems.map(x=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;gap:8px;color:#5C3A00"><span>${x.name}　<span style="font-size:11px;color:#8A6A3A">(${x.detail})</span></span><strong style="color:var(--amber-d)">$${x.amount.toLocaleString()}</strong></div>`).join('')}
         <div style="display:flex;justify-content:space-between;font-size:13px;padding-top:4px;margin-top:4px;border-top:1px solid var(--amber);color:#5C3A00"><span>合計</span><strong>$${extraAdvance.toLocaleString()}</strong></div>
       </div>`:'';
+    const _grpTodo=custRows.filter(r=>r.balance>0&&!driverRecs.some(rec=>rec.type==='income'&&rec.relatedBookingIds?.includes(r.bookingId)));
     el.innerHTML=`
+      ${settled?'':extCollectBannerHtml(_grpTodo.reduce((s,r)=>s+r.balance,0),_grpTodo.length,d.start||date,'group')}
       ${settled?'':extSessBoxHtml(d)}
       <div style="font-size:12px;color:var(--text2)">行程</div>
       <div style="font-size:18px;font-weight:700;margin-bottom:4px">${t?.name||d.label||'-'}</div>
@@ -908,7 +929,7 @@ function renderExternalSummary(d){
         return `<div style="margin-bottom:14px">${nightCardsHtml(gh,{showPay:true,allow})}</div>`;
       })()}
       ${custRows.length?`${(()=>{const _todo=custRows.filter(r=>r.balance>0&&!driverRecs.some(rec=>rec.type==='income'&&rec.relatedBookingIds?.includes(r.bookingId)));return _todo.length?`<div style="margin-bottom:8px;padding:8px 10px;border:2px solid var(--red);background:var(--red-l);border-radius:8px;font-size:13px;color:var(--text)"><strong style="color:var(--red-d)">💰 還有 ${_todo.length} 組客人的尾款沒通知</strong><br>收到客人尾款後，請按該組客人旁的「已收到尾款」，公司才知道已經收了。</div>`:'';})()}<div style="font-size:12px;font-weight:600;margin-bottom:4px">客人尾款明細</div>
-      <div class="tbl-wrap" style="margin-bottom:10px"><table class="xtable"><thead><tr><th>客人</th><th style="text-align:center">人數</th><th style="text-align:right">尾款</th><th></th></tr></thead><tbody>${custRows.map(r=>{
+      <div class="tbl-wrap" id="ext-cust-tbl" style="margin-bottom:10px"><table class="xtable"><thead><tr><th>客人</th><th style="text-align:center">人數</th><th style="text-align:right">尾款</th><th></th></tr></thead><tbody>${custRows.map(r=>{
         const repRec=driverRecs.find(rec=>rec.type==='income'&&rec.relatedBookingIds?.includes(r.bookingId));
         const nameEsc=(r.name||'').replace(/'/g,"\\'");
         const action=repRec
