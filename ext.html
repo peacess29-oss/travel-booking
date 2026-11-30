@@ -160,8 +160,8 @@ function dispTimeText(d){if(!d)return'';const st=hm2min(d.startTime)!=null?normH
 function hotelMapUrl(h,fallback){const q=String((h&&(h.address||((h.name||'')+' '+(h.area||''))))||fallback||'').trim();return q?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q):'';}
 function privExtraAmount(e,pax){if(!e||!e.price)return 0;if(e.mode==='table')return Math.ceil((pax||0)/(e.tableSize||8))*e.price;if(e.mode==='fixed')return e.price;return (pax||0)*e.price;}
 function privExtraDetail(e,pax){if(e.mode==='table')return Math.ceil((pax||0)/(e.tableSize||8))+'桌 × $'+e.price;if(e.mode==='fixed')return '整筆 $'+e.price;return (pax||0)+'人 × $'+e.price;}
-function privExtraItems(p){const pax=p?.pax||0;return (p?.extras||[]).filter(e=>e&&e.name&&e.price).map(e=>({name:e.name,detail:privExtraDetail(e,pax),amount:privExtraAmount(e,pax),charge:e.charge==='extra'?'extra':'incl',payer:e.payer==='company'?'company':'driver',date:e.sess&&e.sessDate?e.sessDate:''}));}
-function privDriverExtras(p){return privExtraItems(p).filter(x=>x.payer==='driver');}
+function privExtraItems(p){const pax=p?.pax||0;return (p?.extras||[]).filter(e=>e&&e.name&&e.price).map(e=>({name:e.name,detail:privExtraDetail(e,pax),amount:privExtraAmount(e,pax),charge:e.charge==='extra'?'extra':'incl',payer:e.payer==='company'?'company':'driver',date:e.sess&&e.sessDate?e.sessDate:'',actual:typeof e.actualAmt==='number'?e.actualAmt:undefined}));}
+function privDriverExtras(p){return privExtraItems(p).filter(x=>x.payer==='driver').map(x=>typeof x.actual==='number'?{...x,amount:x.actual,detail:x.detail+'，實付'}:x);}
 function privDispsOf(pid){const seen=new Set();return dispatches.filter(d=>d.privateId===pid&&!seen.has(d.id)&&seen.add(d.id));}
 function privBusDisps(p,busIdx){return p?privDispsOf(p.id).filter(d=>(d.privateBusIdx??0)===(busIdx||0)).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||String(a.id).localeCompare(String(b.id))):[];}
 function privAcctDisp(p){return privBusDisps(p,0)[0]||null;}
@@ -525,7 +525,7 @@ function calcGroupNightQuote(gn,nh,i){
   if(gn.date){const d=new Date(gn.date);d.setDate(d.getDate()+i);nightDate=d.toISOString().slice(0,10);}
   return getHotelRoomRate(hotel,nightDate,'r2')*(nh.r2||0)+getHotelRoomRate(hotel,nightDate,'r3')*(nh.r3||0)+getHotelRoomRate(hotel,nightDate,'r4')*(nh.r4||0)+getHotelRoomRate(hotel,nightDate,'r5')*(nh.r5||0)+getHotelRoomRate(hotel,nightDate,'r6')*(nh.r6||0);
 }
-const APP_VERSION='2026-11-28d';
+const APP_VERSION='2026-11-28f';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
