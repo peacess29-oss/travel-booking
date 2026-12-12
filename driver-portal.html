@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="司機專屬頁">
+<title>司機專屬頁</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/tabler-icons.min.css">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js" crossorigin="anonymous"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#fff;--bg2:#f4f5f7;--text:#1a1a1a;--text2:#666;--text3:#999;--border:#e0e0e0;--blue:#185FA5;--blue-l:#E6F1FB;--blue-d:#0C447C;--green:#3B6D11;--green-l:#EAF3DE;--green-d:#27500A;--amber:#854F0B;--amber-l:#FAEEDA;--amber-d:#633806;--red:#A32D2D;--red-l:#FCEBEB;--red-d:#791F1F}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--bg2:#2c2c2e;--text:#f2f2f7;--text2:#aeaeb2;--text3:#636366;--border:#3a3a3c}}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft JhengHei',sans-serif;background:var(--bg2);color:var(--text);font-size:15px;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto;padding:12px 12px 60px}
+.card{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.btn{padding:9px 14px;border:1px solid var(--border);border-radius:8px;font-size:14px;cursor:pointer;background:var(--bg);color:var(--text);display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:500}
+.btn-primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn-green{background:var(--green);color:#fff;border-color:var(--green)}
+.btn-red{background:var(--red);color:#fff;border-color:var(--red)}
+.btn-sm{padding:5px 10px;font-size:13px}
+input{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg);color:var(--text);height:40px}
+label{font-size:13px;color:var(--text2);display:block;margin-bottom:3px}
+.tabs{display:flex;gap:6px;margin-bottom:10px;position:sticky;top:0;background:var(--bg2);padding:6px 0;z-index:5}
+.tab{flex:1;padding:9px 4px;border-radius:8px;border:1px solid var(--border);background:var(--bg);font-size:14px;text-align:center;cursor:pointer;color:var(--text2)}
+.tab.on{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+.muted{font-size:12px;color:var(--text2)}
+.msg{padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:10px;font-weight:600}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal div{min-height:44px;border:1px solid var(--border);border-radius:6px;padding:2px;font-size:11px;text-align:center;cursor:pointer;overflow:hidden}
+.cal .dow{min-height:auto;border:none;color:var(--text2);cursor:default}
+.cal .busy{background:var(--red-l);color:var(--red-d);border-color:#F09595}
+.cal .trip{background:var(--blue-l);color:var(--blue-d);border-color:#9CC3EA}
+.cal .today{outline:2px solid var(--text)}
+.row2{display:grid;grid-template-columns:3fr 2fr;gap:6px}
+</style>
+</head>
+<body>
+<div class="wrap" id="root"><div class="card muted" style="text-align:center">載入中…</div></div>
+<script>
+const FIREBASE_CONFIG={apiKey:"AIzaSyAaLeoi0fR2o8bXimtPmlKvBtKjIrGdgX8",authDomain:"travel-booking-89df8.firebaseapp.com",projectId:"travel-booking-89df8",storageBucket:"travel-booking-89df8.firebasestorage.app",messagingSenderId:"436528685102",appId:"1:436528685102:web:a090cdf0cf9875ceddbfbf"};
+firebase.initializeApp(FIREBASE_CONFIG);
+const db=firebase.firestore();
+const TOKEN=new URLSearchParams(location.search).get('p')||'';
+const LS='jtp_'+TOKEN;
+let KEY='',V=null,PD={busy:[],claimed:[]},TAB='trips',EDIT='',ARM={},CAL=null,MSG={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+// 台灣時間
+function tw(){const u=new Date(Date.now()+8*3600000);return{d:u.toISOString().slice(0,10),t:u.toISOString().slice(11,16)};}
+function today(){return tw().d;}
+function nowStr(){const x=tw();return x.d+'T'+x.t;}
+function addDays(ds,n){const d=new Date(ds+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+const WD='日一二三四五六';
+function md(ds){if(!ds)return '';const d=new Date(ds+'T00:00:00Z');return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+'（'+WD[d.getUTCDay()]+'）';}
+function hm(v){let s=String(v||'').trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[：.]/g,':').replace(/[^\d:]/g,'');if(!s)return '';let h,m;
+  if(s.includes(':')){[h,m]=s.split(':');m=m||'0';}else if(s.length<=2){h=s;m='0';}else if(s.length===3){h=s[0];m=s.slice(1);}else{h=s.slice(0,2);m=s.slice(2,4);}
+  h=+h;m=+m;if(isNaN(h)||isNaN(m)||h>23||m>59)return null;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+function span(x){return [x.start+'T'+(x.startTime||'00:00'),(x.end||x.start)+'T'+(x.endTime||'24:00')];}
+function busyHit(x){const [a,b]=span(x);return (PD.busy||[]).filter(t=>t.s<b&&a<t.e);}
+function tripHit(x){const [a,b]=span(x);return (V.trips||[]).filter(t=>{const [c,d]=span(t);return c<b&&a<d;});}
+function rangeTxt(x){return md(x.start)+(x.startTime?' '+x.startTime:'')+((x.end&&x.end!==x.start)||x.endTime?' ～ '+(x.end&&x.end!==x.start?md(x.end)+' ':'')+(x.endTime||''):'');}
+function busyTxt(t){return md(t.s.slice(0,10))+' '+t.s.slice(11)+' ～ '+md(t.e.slice(0,10))+' '+t.e.slice(11);}
+async function sha256hex(str){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+function money(n){return '$'+(n||0).toLocaleString();}
+function msgHtml(k){const m=MSG[k];return m?`<div class="msg" style="background:${m.ok?'var(--green-l)':'var(--red-l)'};color:${m.ok?'var(--green-d)':'var(--red-d)'}">${m.text}</div>`:'';}
+function setMsg(k,text,ok){MSG[k]=text?{text,ok}:null;render();if(text)setTimeout(()=>{const el=document.querySelector('.msg');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});},30);}
+
+// ── 載入 ──
+async function load(key){
+  const s=await db.collection('portalViews').doc(key).get();
+  if(!s.exists)return false;
+  V=s.data();KEY=key;
+  try{const d=await db.collection('portalData').doc(key).get();PD=d.exists?{busy:[],claimed:[],...d.data()}:{busy:[],claimed:[]};}catch(e){console.warn(e);}
+  return true;
+}
+function pinScreen(err){
+  $('root').innerHTML=`<div class="card" style="margin-top:40px;text-align:center">
+    <div style="font-size:20px;font-weight:700;margin-bottom:6px">🚐 司機專屬頁</div>
+    <div class="muted" style="margin-bottom:14px">請輸入公司給您的 4 位數 PIN 碼</div>
+    ${err?`<div class="msg" style="background:var(--red-l);color:var(--red-d)">${err}</div>`:''}
+    <input id="pin" inputmode="numeric" maxlength="4" style="text-align:center;font-size:24px;letter-spacing:8px;height:52px" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,4)" onkeydown="if(event.key==='Enter')submitPin()">
+    <button class="btn btn-primary" style="width:100%;margin-top:10px;height:44px" onclick="submitPin()" id="pin-btn">進入</button>
+    <div class="muted" style="margin-top:10px">輸入一次後，這支手機之後不用再輸入</div></div>`;
+  setTimeout(()=>$('pin')?.focus(),50);
+}
+async function submitPin(){
+  const pin=($('pin')?.value||'').trim();
+  if(!/^\d{4}$/.test(pin))return pinScreen('PIN 碼是 4 位數字');
+  $('pin-btn').disabled=true;$('pin-btn').textContent='確認中…';
+  try{
+    const key=await sha256hex(TOKEN+':'+pin);
+    if(await load(key)){try{localStorage.setItem(LS,key);}catch(e){}render();}
+    else pinScreen('PIN 碼不對，或這個網址已經停用，請跟公司確認');
+  }catch(e){console.error(e);pinScreen('連線失敗，請確認網路後再試一次');}
+}
+async function reload(){try{if(!(await load(KEY))){try{localStorage.removeItem(LS);}catch(e){}return pinScreen('這個網址已經停用或 PIN 碼已更換，請跟公司確認');}render();}catch(e){setMsg('top','重新整理失敗，請確認網路',false);}}
+async function savePD(){
+  PD.updatedAt=new Date().toISOString();
+  await db.collection('portalData').doc(KEY).set({busy:PD.busy||[],claimed:PD.claimed||[],updatedAt:PD.updatedAt});
+}
+
+// ── 畫面 ──
+// 依 LINE 順位：還沒輪到的趟次先不顯示
+function visOpen(){const now=Date.now();return (V.open||[]).filter(x=>(x.end||x.start)>=today()&&(!x.vis||Date.parse(x.vis)<=now));}
+function claimRes(id){const c=(V.claims||[]).find(q=>q.id===id);return c?c.result:'';}
+function lineCardHtml(){
+  const L=V.line;if(!L||L.bound||!L.code)return '';
+  return `<div class="card" style="border-color:#06C755;background:#F0FFF4"><div style="font-weight:700;color:#22543D;margin-bottom:4px">📲 開啟 LINE 通知</div>
+    <div style="font-size:14px;line-height:1.8">公司開放認領的車趟會用 LINE 通知您：<br>① <a href="${esc(L.addUrl)}" target="_blank" style="color:#06C755;font-weight:700">加入官方帳號好友</a><br>② 在聊天室傳送：<strong style="font-size:17px">綁定 ${esc(L.code)}</strong><br>看到「綁定成功」就完成了。</div></div>`;
+}
+function render(){
+  if(!V)return;
+  const nOpen=visOpen().filter(x=>!(PD.claimed||[]).some(c=>c.id===x.id)).length;
+  const tabs=[['trips','我的行程'],['busy','不能接的時段'],['open','可認領'+(nOpen?'（'+nOpen+'）':'')]];
+  $('root').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px">
+      <div><div style="font-size:18px;font-weight:700">${esc(V.driverName)} 的專屬頁</div><div class="muted">資料更新 ${esc((V.updatedAt||'').slice(0,16).replace('T',' '))}</div></div>
+      <button class="btn btn-sm" onclick="reload()"><i class="ti ti-refresh"></i> 重新整理</button></div>
+    ${msgHtml('top')}
+    <div class="tabs">${tabs.map(([k,l])=>`<div class="tab${TAB===k?' on':''}" onclick="TAB='${k}';MSG={};render()">${l}</div>`).join('')}</div>
+    <div id="body">${TAB==='trips'?tripsHtml():TAB==='busy'?busyHtml():openHtml()}</div>`;
+}
+function tripsHtml(){
+  const td=today(),trips=(V.trips||[]);
+  const up=trips.filter(t=>(t.end||t.start)>=td),past=trips.filter(t=>(t.end||t.start)<td).reverse();
+  const got=new Set(trips.map(t=>t.claimSlotId).filter(Boolean));
+  const pend=(PD.claimed||[]).filter(c=>!got.has(c.id)&&(c.end||c.start)>=td&&!c.lost);
+  const back=pend.filter(c=>['returned','conflict','invalid'].includes(claimRes(c.id))),wait=pend.filter(c=>!back.includes(c));
+  const card=t=>`<div class="card"><div style="font-size:15px;font-weight:700">${esc(t.label)}</div>
+    <div style="font-size:14px;color:var(--blue-d);margin:3px 0 8px">🕗 ${rangeTxt(t)}</div>
+    ${t.extToken?`<a class="btn btn-primary" style="width:100%;text-decoration:none" href="ext.html?ext=${encodeURIComponent(t.extToken)}"><i class="ti ti-file-text"></i> 打開行程與帳務頁</a>`:'<div class="muted">行程頁準備中</div>'}</div>`;
+  return lineCardHtml()+back.map(c=>`<div class="card" style="border-color:var(--red)"><div style="font-size:14px;font-weight:700;color:var(--red-d)">↩️ ${claimRes(c.id)==='returned'?'公司這次無法派給您':'這趟已安排其他司機'}</div><div style="font-size:14px;margin-top:3px">${rangeTxt(c)}　${esc(c.summary||'')}</div><div style="font-size:14px;margin-top:3px;font-weight:600">Jay 將與您聯絡，謝謝您 🙏</div></div>`).join('')+(wait.length?wait.map(c=>`<div class="card" style="border-color:var(--amber)"><div style="font-size:14px;font-weight:700;color:var(--amber-d)">📨 已認領，等公司確認</div><div style="font-size:14px;margin-top:3px">${rangeTxt(c)}　${esc(c.summary||'')}</div><div class="muted" style="margin-top:3px">公司確認派車後會用 LINE 通知您，行程也會出現在這裡（可以按右上「重新整理」）</div></div>`).join(''):'')
+    +(up.length?up.map(card).join(''):(pend.length?'':'<div class="card muted" style="text-align:center">目前沒有派給您的行程</div>'))
+    +(past.length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;padding:6px 2px">最近結束的行程（${past.length}）</summary>${past.map(card).join('')}</details>`:'');
+}
+// ── 不能接的時段 ──
+function busyHtml(){
+  const ed=EDIT?(PD.busy||[]).find(b=>b.id===EDIT):null;
+  const now=nowStr(),list=(PD.busy||[]).filter(b=>b.e>now).sort((a,b)=>a.s.localeCompare(b.s));
+  const pre=window._busyPre||{};
+  return `<div class="card" style="background:var(--blue-l);border-color:#9CC3EA;font-size:13px;color:var(--blue-d)">只要填<strong>不能接車</strong>的時段（例如接了別家的團、家裡有事），其他時間公司都會當作您有空。<br>公司派給您的行程不用自己填。</div>
+    ${msgHtml('busy')}
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:8px">${ed?'修改時段':'新增不能接的時段'}</div>
+      <label>開始</label><div class="row2" style="margin-bottom:8px"><input type="date" id="b-sd" value="${ed?ed.s.slice(0,10):(pre.sd||today())}"><input id="b-st" inputmode="numeric" maxlength="5" placeholder="00:00" value="${ed?ed.s.slice(11):(pre.st||'00:00')}"></div>
+      <label>結束</label><div class="row2" style="margin-bottom:8px"><input type="date" id="b-ed" value="${ed?ed.e.slice(0,10):(pre.ed||today())}"><input id="b-et" inputmode="numeric" maxlength="5" placeholder="23:59" value="${ed?ed.e.slice(11):(pre.et||'23:59')}"></div>
+      <label>備註（選填，只有公司看得到）</label><input id="b-note" maxlength="40" placeholder="例：別家環島團" value="${esc(ed?ed.note||'':'')}" style="margin-bottom:10px">
+      <div style="display:flex;gap:6px"><button class="btn btn-primary" style="flex:1" id="b-save" onclick="saveBusy()">${ed?'儲存修改':'新增'}</button>${ed?`<button class="btn" onclick="EDIT='';render()">取消</button>`:''}</div>
+    </div>
+    ${calHtml()}
+    <div class="card"><div style="font-weight:700;margin-bottom:6px">我填的不能接時段</div>
+      ${list.length?list.map(b=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--border)">
+        <div style="font-size:14px"><div style="color:var(--red-d);font-weight:600">${busyTxt(b)}</div>${b.note?`<div class="muted">${esc(b.note)}</div>`:''}</div>
+        <div style="display:flex;gap:4px;flex-shrink:0"><button class="btn btn-sm" onclick="EDIT='${b.id}';MSG={};render();scrollTo(0,0)">修改</button><button class="btn btn-sm ${ARM['d'+b.id]?'btn-red':''}" onclick="delBusy('${b.id}')">${ARM['d'+b.id]?'確定刪除':'刪除'}</button></div></div>`).join(''):'<div class="muted">還沒填，目前全部時間都算有空</div>'}
+      ${PD.updatedAt?`<div class="muted" style="margin-top:6px">最後更新 ${esc(PD.updatedAt.slice(0,10))}</div>`:''}</div>`;
+}
+function calHtml(){
+  if(!CAL)CAL=today().slice(0,7);
+  const [y,m]=CAL.split('-').map(Number),first=CAL+'-01',dow=new Date(first+'T00:00:00Z').getUTCDay(),dim=new Date(Date.UTC(y,m,0)).getUTCDate();
+  let cells=WD.split('').map(w=>`<div class="dow">${w}</div>`).join('');
+  for(let i=0;i<dow;i++)cells+='<div style="border:none;cursor:default"></div>';
+  for(let d=1;d<=dim;d++){
+    const ds=CAL+'-'+String(d).padStart(2,'0'),a=ds+'T00:00',b=ds+'T24:00';
+    const busy=(PD.busy||[]).some(t=>t.s<b&&a<t.e),trip=(V.trips||[]).some(t=>{const [c,e]=span(t);return c<b&&a<e;});
+    cells+=`<div class="${trip?'trip':busy?'busy':''}${ds===today()?' today':''}" onclick="pickDay('${ds}')"><div style="font-weight:600">${d}</div>${trip?'已派':busy?'不能接':''}</div>`;
+  }
+  const mv=n=>{const x=new Date(Date.UTC(y,m-1+n,1));return x.toISOString().slice(0,7);};
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><button class="btn btn-sm" onclick="CAL='${mv(-1)}';render()">‹</button><strong>${y} 年 ${m} 月</strong><button class="btn btn-sm" onclick="CAL='${mv(1)}';render()">›</button></div>
+    <div class="cal">${cells}</div><div class="muted" style="margin-top:6px">紅＝您填的不能接　藍＝公司派給您的行程　點日期可以快速新增</div></div>`;
+}
+function pickDay(ds){EDIT='';window._busyPre={sd:ds,ed:ds,st:'00:00',et:'23:59'};render();scrollTo(0,0);}
+async function saveBusy(){
+  const sd=$('b-sd').value,ed=$('b-ed').value,st=hm($('b-st').value),et=hm($('b-et').value),note=$('b-note').value.trim().slice(0,40);
+  if(!sd||!ed)return setMsg('busy','請選開始和結束日期',false);
+  if(st===null||et===null||!st||!et)return setMsg('busy','時間格式不對，請用 24 小時制，例如 08:00',false);
+  const s=sd+'T'+st,e=ed+'T'+et;
+  if(e<=s)return setMsg('busy','結束要晚於開始',false);
+  const keep=(PD.busy||[]).filter(b=>b.id!==EDIT&&b.e>nowStr()); // 已經過去的時段順便清掉
+  const item={id:EDIT||Math.random().toString(36).slice(2,10),s,e,note};
+  const old=PD.busy;PD.busy=[...keep,item].sort((a,b)=>a.s.localeCompare(b.s));
+  $('b-save').disabled=true;
+  try{await savePD();EDIT='';window._busyPre=null;setMsg('busy','✅ 已儲存：'+busyTxt(item),true);}
+  catch(err){console.error(err);PD.busy=old;setMsg('busy','儲存失敗，請截圖給公司：'+esc(err.code||err.message),false);}
+}
+async function delBusy(id){
+  if(!ARM['d'+id]){ARM={['d'+id]:Date.now()};render();return;}
+  ARM={};const old=PD.busy;PD.busy=(PD.busy||[]).filter(b=>b.id!==id);
+  try{await savePD();setMsg('busy','✅ 已刪除',true);}catch(err){PD.busy=old;setMsg('busy','刪除失敗：'+esc(err.code||err.message),false);}
+}
+// ── 可認領的趟次 ──
+function openHtml(){
+  const list=visOpen();
+  const mine=new Set((PD.claimed||[]).map(c=>c.id));
+  const intro=`<div class="card" style="font-size:13px;color:var(--text2)">先按先得。按「認領這趟」後再按一次確認，<strong>公司確認派車後</strong>會用 LINE 通知您。認領後如需取消，請聯絡公司。<br>客人的姓名、電話等資料，認領成功後在「我的行程」才看得到。</div>`;
+  if(!list.length)return intro+msgHtml('open')+'<div class="card muted" style="text-align:center">目前沒有開放認領的趟次</div>';
+  return intro+msgHtml('open')+list.map(x=>{
+    const bh=busyHit(x),th=tripHit(x),armed=ARM[x.id]&&Date.now()-ARM[x.id]<20000;
+    const done=mine.has(x.id),lost=(PD.claimed||[]).find(c=>c.id===x.id&&c.lost);
+    return `<div class="card"${done?' style="border-color:var(--green)"':''}>
+      <div style="font-size:16px;font-weight:700;color:var(--blue-d)">${rangeTxt(x)}</div>
+      ${x.summary?`<div style="font-size:15px;margin-top:4px">${esc(x.summary)}</div>`:''}
+      <div style="font-size:13px;color:var(--text2);margin-top:4px">${x.pax?x.pax+' 人':''}${x.carNote?'｜'+esc(x.carNote):''}${x.lodging?'｜住宿 '+esc(x.lodging):''}</div>
+      ${x.note?`<div style="font-size:13px;margin-top:4px">備註：${esc(x.note)}</div>`:''}
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><span class="muted">外派車資</span><span style="font-size:22px;font-weight:800;color:var(--green-d)">${money(x.outwage)}</span></div>
+      ${x.nightAllowance?`<div style="display:flex;justify-content:space-between" class="muted"><span>外宿補貼</span><span>${money(x.nightAllowance)}</span></div>`:''}
+      ${bh.length?`<div class="msg" style="background:var(--red-l);color:var(--red-d);margin-top:8px;font-weight:500">⛔ 跟您填的不能接時段重疊：${bh.map(b=>busyTxt(b)+(b.note?'（'+esc(b.note)+'）':'')).join('、')}</div>`:''}
+      ${th.length?`<div class="msg" style="background:var(--amber-l);color:var(--amber-d);margin-top:8px;font-weight:500">⚠️ 跟您已經有的行程時間重疊：${th.map(t=>esc(t.label)).join('、')}</div>`:''}
+      ${done&&!lost?'<div class="msg" style="background:var(--green-l);color:var(--green-d);margin:8px 0 0">✅ 您已認領這趟，等公司確認</div>'
+        :lost?'<div class="msg" style="background:var(--bg2);color:var(--text2);margin:8px 0 0">這趟已被其他司機認領或公司已關閉</div>'
+        :`${armed?`<div style="font-size:14px;margin-top:8px;color:var(--red-d);font-weight:600">確定要認領 ${rangeTxt(x)}，外派車資 ${money(x.outwage)}？${bh.length||th.length?'（時間有重疊）':''}<br>確定請再按一次</div>`:''}
+        <button class="btn ${armed?'btn-red':'btn-green'}" style="width:100%;margin-top:8px;height:46px;font-size:16px" id="cl-${x.id}" onclick="claim('${x.id}')">${armed?'確定認領':'認領這趟'}</button>`}
+    </div>`;}).join('');
+}
+async function claim(id){
+  const x=(V.open||[]).find(q=>q.id===id);if(!x)return;
+  if(!(ARM[id]&&Date.now()-ARM[id]<20000)){ARM={[id]:Date.now()};MSG={};render();return;}
+  ARM={};const btn=$('cl-'+id);if(btn){btn.disabled=true;btn.textContent='認領中…';}
+  const overlap=busyHit(x).length>0||tripHit(x).length>0;
+  try{
+    await db.collection('claims').doc(id).set({portalKey:KEY,driverName:V.driverName||'',createdAt:new Date().toISOString(),overlapAck:overlap});
+  }catch(err){
+    console.error(err);
+    if(err.code==='permission-denied'){
+      PD.claimed=[...(PD.claimed||[]).filter(c=>c.id!==id),{id,summary:x.summary||'',start:x.start,end:x.end||x.start,startTime:x.startTime||'',endTime:x.endTime||'',at:new Date().toISOString(),lost:true}];
+      return setMsg('open','😢 這趟剛被其他司機認領了，或公司已經關閉',false);
+    }
+    return setMsg('open','認領失敗，請檢查網路後再試（'+esc(err.code||err.message)+'）',false);
+  }
+  PD.claimed=[...(PD.claimed||[]).filter(c=>c.id!==id),{id,summary:x.summary||'',start:x.start,end:x.end||x.start,startTime:x.startTime||'',endTime:x.endTime||'',at:new Date().toISOString()}].slice(-100);
+  try{await savePD();}catch(e){console.warn('[claimed save]',e);}
+  setMsg('open','🎉 認領成功！公司確認派車後會用 LINE 通知您，行程會出現在「我的行程」。',true);
+}
+// ── 開始 ──
+(async()=>{
+  if(!TOKEN){$('root').innerHTML='<div class="card" style="margin-top:40px;text-align:center">網址不完整，請跟公司確認</div>';return;}
+  let key='';try{key=localStorage.getItem(LS)||'';}catch(e){}
+  if(key){try{if(await load(key))return render();}catch(e){console.error(e);return pinScreen('連線失敗，請確認網路後重新整理');}try{localStorage.removeItem(LS);}catch(e){}}
+  pinScreen();
+})();
+</script>
+</body>
+</html>
