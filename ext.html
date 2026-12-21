@@ -169,10 +169,13 @@ function dispIsPartial(d,p){if(!d||!d.id||!d.privateId)return false;p=p||private
   if(privBusDisps(p,d.privateBusIdx??0).length>1)return true;
   return !!(d.start&&p.start&&d.start>p.start)||!!(d.end&&(p.end||p.start)&&d.end<(p.end||p.start));}
 function dispDateIn(d,p,date){if(!dispIsPartial(d,p))return true;return !!date&&date>=d.start&&date<=d.end;}
-function privSplitOn(p){return !!p&&!p.balanceToCompany&&!confIsDaily(p)&&privDispsOf(p.id).some(d=>typeof d.collectAmt==='number');}
+function privSplitOn(p){return !!p&&!p.balanceToCompany&&(confIsDaily(p)?privDailySplit(p):privDispsOf(p.id).some(d=>typeof d.collectAmt==='number'));}
+function privDailySplit(p){return !!p&&confIsDaily(p)&&!p.balanceToCompany&&privBusDisps(p,0).length>1;}
+function dispDailyCollect(d,p){if(!d||(d.privateBusIdx??0)!==0||!d.start)return 0;const e=d.end||d.start;return confDays(p.conf).reduce((s,x)=>s+(x.date&&x.date>=d.start&&x.date<=e?confDayCollect(p,x.date):0),0);}
 function dispCollect(d,p){
   if(!d||!d.privateId)return 0;p=p||privates.find(x=>x.id===d.privateId);if(!p)return 0;
   if(!privSplitOn(p)){const a=privAcctDisp(p);return a&&a.id===d.id?privDriverCollect(p):0;}
+  if(confIsDaily(p))return dispDailyCollect(d,p);
   return Math.max(0,typeof d.collectAmt==='number'?d.collectAmt:0);
 }
 function dispIsCashSeg(d,p){
@@ -435,7 +438,17 @@ function dropoffBoxHtml(p){
   </div>`;
 }
 function privHasHotel(p){return !!p&&(p.type==='car+hotel'||(p.type==='conf'&&(p.nightlyHotels||[]).some(n=>n&&(n.hotelId||n.selfBooked))));}
+function confDays(c){return (c?.days||[]).filter(d=>d&&d.date).slice().sort((a,b)=>a.date>b.date?1:a.date<b.date?-1:0);}
+function confDayAmt(d){return d&&d.priceMode!=='incl'?(parseInt(d.amount)||0):0;}
+function confCarTotal(c){return confDays(c).reduce((s,d)=>s+confDayAmt(d),0);}
 function confIsDaily(p){return p?.type==='conf'&&p.conf?.payMode==='daily';}
+function confDayCollect(p,date){
+  if(!confIsDaily(p)||p.balanceToCompany)return 0;
+  const days=confDays(p.conf).filter(d=>confDayAmt(d)>0);if(!days.length)return 0;
+  const d=days.find(x=>x.date===date);if(!d)return 0;
+  const extraFirst=Math.max(0,(p.price||0)-confCarTotal(p.conf));
+  return confDayAmt(d)+(d===days[0]?extraFirst:0);
+}
 function getHotelRoomRate(hotel,dateStr,roomType){
   if(!hotel)return 0;
   const isWeekend=isHol(dateStr);
@@ -554,7 +567,7 @@ async function reportGroupCharge(bkId,aid,amt,note,driverId,driverName){
   catch(e){alert('通知失敗，請檢查網路後再試');return;}
   alert('已通知，謝謝！');if(window._extDisp)renderExternalSummary(window._extDisp);
 }
-const APP_VERSION='2026-12-21a';
+const APP_VERSION='2026-12-21g';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
