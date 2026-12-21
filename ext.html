@@ -510,6 +510,12 @@ function calcRemitNightAllowance(d){
   }
   return d.nightAllowance||0;
 }
+function dispNonCashOut(d,p){if(!d||!d.privateId||d.driverType!=='out')return false;p=p||privates.find(x=>x.id===d.privateId);return !!p&&!dispIsCashSeg(d,p);}
+function privAPayList(p){
+  if(!p)return [];
+  return privDispsOf(p.id).filter(x=>x.payBy==='a'&&(x.outwage||0)>0&&dispNonCashOut(x,p))
+    .map(x=>({bus:String.fromCharCode(65+(x.privateBusIdx||0)),driverName:x.driverName||'-',amount:x.outwage||0}));
+}
 function privNightAllowanceSplit(privateId){
   const p=privates.find(x=>x.id===privateId),a=p?privAcctDisp(p):null,split=p&&privSplitOn(p);
   return dispatches.filter(x=>x.privateId===privateId&&(x.nightAllowance||0)>0&&(split?!dispIsCashSeg(x,p):(a?x.id!==a.id:(x.privateBusIdx??0)!==0)))
@@ -548,7 +554,7 @@ async function reportGroupCharge(bkId,aid,amt,note,driverId,driverName){
   catch(e){alert('通知失敗，請檢查網路後再試');return;}
   alert('已通知，謝謝！');if(window._extDisp)renderExternalSummary(window._extDisp);
 }
-const APP_VERSION='2026-12-12a';
+const APP_VERSION='2026-12-21a';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
@@ -911,6 +917,9 @@ function renderExternalSummary(d){
           ${(d.nightAllowance||0)>0?statBox('外宿補貼',d.nightAllowance,'var(--green)'):''}
         </div>
         ${(d.nightAllowance||0)>0?'<div style="font-size:12px;color:var(--text2);margin-top:6px">外宿補貼由A車司機現場轉交給您</div>':''}
+        ${(()=>{const pb=d.payBy;if(pb!=='a'&&pb!=='co')return '';const pays=window._extSnap?(window._extSnap.payouts||[]):dispPayouts(d),paid=pays.reduce((s,x)=>s+(x.amt||0),0);
+          return pb==='a'?'<div style="font-size:12px;color:var(--text2);margin-top:6px">您的外派車資由A車司機現場轉交給您</div>'
+            :'<div style="font-size:12px;color:var(--text2);margin-top:6px">您的外派車資由公司轉帳給您'+(paid?'：已付 $'+paid.toLocaleString()+(paid<(d.outwage||0)?'，還有 $'+((d.outwage||0)-paid).toLocaleString():'（已付清）')+'　'+pays.map(x=>(x.date||'')+' $'+(x.amt||0).toLocaleString()).join('、'):'，下團後匯款')+'</div>';})()}
         ${disclaimer}
       `;
       return;
@@ -924,7 +933,9 @@ function renderExternalSummary(d){
     const waive=dispWaive(d);
     const privExItems=window._extSnap?(window._extSnap.privExtras||[]):(_splitP?privSegExtras(p,d):privDriverExtras(p));
     const privExAdv=privExItems.reduce((s,x)=>s+(x.amount||0),0);
-    const shouldRemit=balance-hotelAdvance-privExAdv-outwage-nightAllow-waive;
+    const bCarSplit=window._extSnap?(window._extSnap.bCarSplit||[]):privAPayList(p);
+    const bCarPay=bCarSplit.reduce((s,x)=>s+(x.amount||0),0);
+    const shouldRemit=balance-hotelAdvance-privExAdv-outwage-nightAllow-waive-bCarPay;
     const priorReports=driverRecs.filter(r=>r.type==='income'&&r.incomeLinkType==='priv'&&r.incomeLinkId===p.id&&(_snap||!_splitP||privRecSeg(p,r)?.id===d.id));
     const priorTotal=priorReports.reduce((s,r)=>s+(r.amount||0),0);
     const settled=extIsSettled('priv',p.id,shouldRemit,waive,_splitP?d.end:(p.end||p.start||d.end));
@@ -940,6 +951,7 @@ function renderExternalSummary(d){
         ${privExAdv?statBox('附加費用代付',privExAdv,'var(--red)'):''}
         ${statBox('您的外派車資',outwage,'var(--green)')}
         ${statBox('外宿補貼',nightAllow,'var(--green)')}
+        ${bCarPay?statBox('代付 '+bCarSplit.map(x=>x.bus).join('/')+' 車車資',bCarPay,'var(--red)'):''}
         ${waive?statBox('公司免回帳',waive,'var(--green)'):''}
         ${remitBox(shouldRemit)}
       </div>
