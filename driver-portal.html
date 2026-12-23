@@ -204,8 +204,10 @@ function openHtml(){
     return `<div class="card"${done?' style="border-color:var(--green)"':''}>
       ${x.carType?`<div style="font-size:17px;font-weight:800;color:#92400E;background:#FEF3C7;border-radius:8px;padding:4px 10px;margin-bottom:6px;display:inline-block">🚐 ${esc(x.carType)}${(x.carCount||1)>1?'｜'+String.fromCharCode(65+(x.carIdx||0))+' 車（本團共 '+x.carCount+' 台）':''}</div>`:''}
       <div style="font-size:16px;font-weight:700;color:var(--blue-d)">${rangeTxt(x)}</div>
-      ${x.summary?`<div style="font-size:15px;margin-top:4px">${esc(x.summary)}</div>`:''}
-      <div style="font-size:13px;color:var(--text2);margin-top:4px">${x.pax?x.pax+' 人':''}${x.carNote?'｜'+esc(x.carNote):''}${x.lodging?'｜住宿 '+esc(x.lodging):''}</div>
+      ${x.place?`<div style="font-size:15px;margin-top:4px">📍 上下車：${esc(x.place)}</div>`:''}
+      ${x.summary?`<div style="font-size:15px;margin-top:4px">📋 ${esc(x.summary)}</div>`:''}
+      <div style="font-size:13px;color:var(--text2);margin-top:4px">${x.pax?'👥 '+x.pax+' 人':''}${x.carNote?'｜'+esc(x.carNote):''}${x.lodging?'｜住宿 '+esc(x.lodging):''}</div>
+      ${x.route?`<div style="font-size:13px;margin-top:6px;padding:6px 8px;background:var(--bg2);border-radius:8px;line-height:1.6"><div style="font-weight:700;margin-bottom:2px">🗺️ 行程摘要（非完整行程）</div><div style="white-space:pre-line">${esc(x.route)}</div></div>`:''}
       ${x.note?`<div style="font-size:13px;margin-top:4px">備註：${esc(x.note)}</div>`:''}
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><span class="muted">外派車資</span><span style="font-size:22px;font-weight:800;color:var(--green-d)">${money(x.outwage)}</span></div>
       ${x.nightAllowance?`<div style="display:flex;justify-content:space-between" class="muted"><span>外宿補貼</span><span>${money(x.nightAllowance)}</span></div>`:''}
