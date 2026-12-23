@@ -46,7 +46,9 @@ firebase.initializeApp(FIREBASE_CONFIG);
 const db=firebase.firestore();
 const TOKEN=new URLSearchParams(location.search).get('p')||'';
 const LS='jtp_'+TOKEN;
-let KEY='',V=null,PD={busy:[],claimed:[]},TAB='trips',EDIT='',ARM={},CAL=null,MSG={};
+// 從 LINE 通知點進來（網址有 &tab=open）→ 直接開「可認領」分頁（2026-12-23）
+const _TAB0=new URLSearchParams(location.search).get('tab');
+let KEY='',V=null,PD={busy:[],claimed:[]},TAB=['trips','busy','open'].includes(_TAB0)?_TAB0:'trips',EDIT='',ARM={},CAL=null,MSG={};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // 台灣時間
