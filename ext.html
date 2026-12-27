@@ -12,6 +12,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#fff;--bg2:#f6f6f6;--bg3:#eee;--text:#1a1a1a;--text2:#666;--text3:#999;--border:#e0e0e0;--border2:#ccc;--blue:#185FA5;--blue-l:#E6F1FB;--blue-d:#0C447C;--green:#3B6D11;--green-l:#EAF3DE;--green-d:#27500A;--amber:#854F0B;--amber-l:#FAEEDA;--amber-d:#633806;--red:#A32D2D;--red-l:#FCEBEB;--red-d:#791F1F;--purple:#5b3fa0;--purple-l:#ede8f8;}
 @media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--text:#f2f2f7;--text2:#aeaeb2;--text3:#636366;--border:#3a3a3c;--border2:#48484a;}}
+@media(prefers-color-scheme:dark){body.drvui{--blue:#378ADD;--blue-l:rgba(55,138,221,.18);--blue-d:#B5D4F4;--green:#639922;--green-l:rgba(99,153,34,.2);--green-d:#C0DD97;--amber:#BA7517;--amber-l:rgba(239,159,39,.18);--amber-d:#FAC775;--red:#E24B4A;--red-l:rgba(226,75,74,.18);--red-d:#F7C1C1;--purple:#AFA9EC;--purple-l:rgba(127,119,221,.2);}}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg2);color:var(--text);font-size:15px;min-height:100vh}
 .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#dbeafe,#dcfce7)}
 .login-card{background:var(--bg);border-radius:16px;padding:28px 32px;width:360px;max-width:95vw;box-shadow:0 4px 32px rgba(0,0,0,.12)}
@@ -28,6 +29,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .nav{background:var(--bg);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;position:sticky;top:48px;z-index:50}
 .nav::-webkit-scrollbar{display:none}
+.nav-more{display:none!important}.nav.more-open .nav-more,.nav-tab.nav-more.active{display:flex!important}.nav.more-open{flex-wrap:wrap}.nav-more-sep{align-items:center;padding:0 6px 0 14px;font-size:11px;color:var(--text3)}.nav-more-btn{color:var(--blue)!important}
 .nav-tab{padding:10px 14px;font-size:13px;cursor:pointer;border:none;background:none;color:var(--text2);border-bottom:2px solid transparent;white-space:nowrap;display:flex;align-items:center;gap:4px;flex-shrink:0;transition:color .1s}
 .nav-tab.active{color:var(--blue);border-bottom-color:var(--blue);font-weight:600}
 .nav-tab:hover:not(.active){background:var(--bg2)}
@@ -312,7 +314,7 @@ function otherDroomHtml(r,opts,money){
   return `<div style="margin-top:6px;padding:7px 9px;border-radius:8px;background:#F3EEFF;border:1px solid #CDB8F5;color:#44337A">${t}</div>`;
 }
 function openDroomRec(date,amt,name){
-  window['open'+'Rec']('','storage'); // 這樣寫是為了不讓外派頁（ext.html）把整個記帳表單一起抽出去
+  window['open'+'Rec']('','storage');window._droomPrefill={date,amt}; // 這樣寫是為了不讓外派頁（ext.html）把整個記帳表單一起抽出去
   document.getElementById('rf-date').value=date;document.getElementById('rf-amt').value=amt;document.getElementById('rf-note').value='寄鋪'+(name?'-'+name:'');
 }
 function nightCardsHtml(rows,opts){
@@ -567,7 +569,7 @@ async function reportGroupCharge(bkId,aid,amt,note,driverId,driverName){
   catch(e){alert('通知失敗，請檢查網路後再試');return;}
   alert('已通知，謝謝！');if(window._extDisp)renderExternalSummary(window._extDisp);
 }
-const APP_VERSION='2026-12-23c';
+const APP_VERSION='2026-12-27i';
 function enterExternalMode(token){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='none';
@@ -778,6 +780,23 @@ function extClaimHtml(owed,paidOut,priorRemits,driverName,pay){
 }
 function extClaimMsg(html,color){const el=document.getElementById('ext-claim-msg');if(el)el.innerHTML=html?`<div style="padding:8px 10px;border-radius:8px;background:#fff;border:2px solid ${color};color:${color};font-weight:600">${html}</div>`:'';if(el&&html)el.scrollIntoView({behavior:'smooth',block:'center'});}
 let _claimArmed=0;
+function extCoBankHtml(d){
+  if(!d||d.payBy!=='co')return '';
+  const v=window._extSnap||{};const pays=window._extSnap?(window._extSnap.payouts||[]):dispPayouts(d),paid=pays.reduce((s,x)=>s+(x.amt||0),0);
+  const left=Math.max((d.outwage||0)-paid,0);if(!left)return '';
+  const last=extLatestClaim(),pre=(last&&last.acctNo?last:null)||v.bankPrefill||{};
+  const inp=(id,ph,val,extra)=>`<input id="${id}" placeholder="${ph}" value="${escH(val||'')}" ${extra||''} style="width:100%;height:36px;padding:0 10px;border:1px solid var(--border2);border-radius:8px;font-size:14px;box-sizing:border-box">`;
+  const form=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">${inp('ext-claim-bank','銀行代碼 3 碼，例 822',pre.bankCode,'inputmode="numeric" maxlength="3"')}${inp('ext-claim-bankname','銀行名稱',pre.bankName)}</div>
+    <div style="margin-top:6px">${inp('ext-claim-acct','帳號（只填數字）',pre.acctNo,'inputmode="numeric" maxlength="20"')}</div>
+    <div style="margin-top:6px">${inp('ext-claim-holder','戶名',pre.holder)}</div>
+    <input type="hidden" id="ext-claim-amt" value="${left}"><input type="hidden" id="ext-claim-note" value="B／C 車公司轉帳收款帳號">
+    <button class="btn btn-primary" id="ext-claim-btn" style="width:100%;margin-top:8px" onclick="submitExtClaim('${jsQ(d.driverName||'')}')"><i class="ti ti-send"></i> 送出收款帳號</button>
+    <div id="ext-claim-msg" style="font-size:13px;margin-top:8px"></div>`;
+  return `<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--border2);border-radius:10px;background:var(--bg2)">
+    ${last&&last.acctNo?`<div style="font-size:13px">🏦 公司會轉到：<strong>${escH(last.bankCode||'')} ${escH(last.bankName||'')} ${escH(last.acctNo)}</strong>（${escH(last.holder||'')}）</div><details style="margin-top:4px"><summary style="font-size:12px;color:var(--blue);cursor:pointer">帳號要改</summary>${form}</details>`
+      :`<div style="font-size:14px;font-weight:700">🏦 請填收款帳號，公司才能轉帳給您（還有 $${left.toLocaleString()}）</div>${form}`}
+  </div>`;
+}
 async function submitExtClaim(driverName){
   const v=window._extSnap,btn=document.getElementById('ext-claim-btn');
   if(!v){extClaimMsg('預覽畫面不能送出，司機開連結時才能送','var(--red-d)');return;}
@@ -932,7 +951,7 @@ function renderExternalSummary(d){
         ${(d.nightAllowance||0)>0?'<div style="font-size:12px;color:var(--text2);margin-top:6px">外宿補貼由A車司機現場轉交給您</div>':''}
         ${(()=>{const pb=d.payBy;if(pb!=='a'&&pb!=='co')return '';const pays=window._extSnap?(window._extSnap.payouts||[]):dispPayouts(d),paid=pays.reduce((s,x)=>s+(x.amt||0),0);
           return pb==='a'?'<div style="font-size:12px;color:var(--text2);margin-top:6px">您的外派車資由A車司機現場轉交給您</div>'
-            :'<div style="font-size:12px;color:var(--text2);margin-top:6px">您的外派車資由公司轉帳給您'+(paid?'：已付 $'+paid.toLocaleString()+(paid<(d.outwage||0)?'，還有 $'+((d.outwage||0)-paid).toLocaleString():'（已付清）')+'　'+pays.map(x=>(x.date||'')+' $'+(x.amt||0).toLocaleString()).join('、'):'，下團後匯款')+'</div>';})()}
+            :'<div style="font-size:12px;color:var(--text2);margin-top:6px">您的外派車資由公司轉帳給您'+(paid?'：已付 $'+paid.toLocaleString()+(paid<(d.outwage||0)?'，還有 $'+((d.outwage||0)-paid).toLocaleString():'（已付清）')+'　'+pays.map(x=>(x.date||'')+' $'+(x.amt||0).toLocaleString()).join('、'):'，下團後匯款')+'</div>';})()}${extCoBankHtml(d)}
         ${disclaimer}
       `;
       return;
